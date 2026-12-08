@@ -69,7 +69,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     func toggleKeyboard() {
         guard eventTap != nil || installEventTap() else {
-            showAccessibilityAlert()
+            requestAccess()
             return
         }
         isKeyboardDisabled.toggle()
@@ -178,14 +178,35 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         banner = panel
     }
 
-    func showAccessibilityAlert() {
+    // Blocking keys takes Accessibility plus the right to post events. Before macOS 27.3 the AX
+    // prompt covers both. From 27.3 that right sits under System & App Protection Override, which
+    // no API can request: the app has to be added there by hand.
+    func requestAccess() {
+        guard ProcessInfo.processInfo.isOperatingSystemAtLeast(
+            OperatingSystemVersion(majorVersion: 27, minorVersion: 3, patchVersion: 0))
+        else {
+            let prompt = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true]
+            AXIsProcessTrustedWithOptions(prompt as CFDictionary)
+            return
+        }
+
         let alert = NSAlert()
-        alert.messageText = "Accessibility Permission Required"
-        alert.informativeText =
-            "Grant accessibility permissions in System Preferences > Security & Privacy > Privacy > Accessibility"
-        alert.alertStyle = .warning
-        alert.addButton(withTitle: "OK")
-        alert.runModal()
+        alert.messageText = "Allow DisableKeyboard to block keys"
+        alert.informativeText = """
+            In System Settings › Privacy & Security › System & App Protection Override, click +, \
+            choose DisableKeyboard and pick Override System Protections (not Choose Apps). \
+            Then quit DisableKeyboard and open it again.
+            """
+        alert.addButton(withTitle: "Open System Settings")
+        alert.addButton(withTitle: "Cancel")
+        NSApp.activate()
+        if alert.runModal() == .alertFirstButtonReturn,
+            // Lands on System & App Protection Override on 27.3; not a documented contract.
+            let url = URL(
+                string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
+        {
+            NSWorkspace.shared.open(url)
+        }
     }
 }
 

@@ -25,11 +25,13 @@ private let auxControlButtonsSubtype: Int16 = 8
 private let toggleKeyCode = Int64(kVK_ANSI_K)
 private let toggleModifiers: CGEventFlags = [.maskControl, .maskAlternate, .maskCommand]
 private let checkedModifiers: CGEventFlags = toggleModifiers.union(.maskShift)
+private let toggleShortcutLabel = "⌃⌥⌘K"
 
 class AppDelegate: NSObject, NSApplicationDelegate {
     var statusItem: NSStatusItem?
     var isKeyboardDisabled = false
     var eventTap: CFMachPort?
+    var banner: NSPanel?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -37,9 +39,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         if let button = statusItem?.button {
             button.image = NSImage(
                 systemSymbolName: "keyboard", accessibilityDescription: "Keyboard Toggle")
-            button.toolTip = "Toggle keyboard (⌃⌥⌘K)"
-            button.action = #selector(toggleKeyboard)
+            button.toolTip = "Toggle keyboard (\(toggleShortcutLabel))"
+            button.action = #selector(statusItemClicked)
             button.target = self
+            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
 
         // Installed up front so the shortcut can lock the keyboard too, not only unlock it.
@@ -47,13 +50,31 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         updateIcon()
     }
 
-    @objc func toggleKeyboard() {
+    @objc func statusItemClicked() {
+        guard let event = NSApp.currentEvent,
+            event.type == .rightMouseUp || event.modifierFlags.contains(.control)
+        else {
+            toggleKeyboard()
+            return
+        }
+        // Set only for this click, so a left click keeps toggling instead of opening the menu.
+        let menu = NSMenu()
+        menu.addItem(
+            withTitle: "Quit DisableKeyboard", action: #selector(NSApplication.terminate(_:)),
+            keyEquivalent: "q")
+        statusItem?.menu = menu
+        statusItem?.button?.performClick(nil)
+        statusItem?.menu = nil
+    }
+
+    func toggleKeyboard() {
         guard eventTap != nil || installEventTap() else {
             showAccessibilityAlert()
             return
         }
         isKeyboardDisabled.toggle()
         updateIcon()
+        updateBanner()
     }
 
     @discardableResult
@@ -125,6 +146,38 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    // A centred banner while locked, so whoever's at the keyboard knows why it's dead and how
+    // to get it back. It ignores the mouse, so it never gets in the way of anything underneath.
+    func updateBanner() {
+        guard isKeyboardDisabled else {
+            banner?.orderOut(nil)
+            banner = nil
+            return
+        }
+        guard banner == nil, let screen = NSScreen.main else { return }
+
+        let content = NSHostingView(rootView: LockBanner(shortcut: toggleShortcutLabel))
+        let size = content.fittingSize
+        let panel = NSPanel(
+            contentRect: NSRect(
+                x: screen.frame.midX - size.width / 2, y: screen.frame.midY - size.height / 2,
+                width: size.width, height: size.height),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        panel.contentView = content
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false
+        panel.ignoresMouseEvents = true
+        // Above full-screen apps and video, on every Space.
+        panel.level = .screenSaver
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+        panel.orderFrontRegardless()
+        banner = panel
+    }
+
     func showAccessibilityAlert() {
         let alert = NSAlert()
         alert.messageText = "Accessibility Permission Required"
@@ -133,5 +186,26 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         alert.alertStyle = .warning
         alert.addButton(withTitle: "OK")
         alert.runModal()
+    }
+}
+
+struct LockBanner: View {
+    let shortcut: String
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "lock.fill")
+                .font(.system(size: 40, weight: .medium))
+            Text("Keyboard locked")
+                .font(.title.bold())
+            Text("Press \(shortcut) to unlock")
+                .font(.title3)
+                .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 48)
+        .padding(.vertical, 32)
+        .glassEffect(.regular, in: .rect(cornerRadius: 28))
+        // Room for the glass's own shadow inside the borderless panel.
+        .padding(24)
     }
 }

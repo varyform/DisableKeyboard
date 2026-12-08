@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Right-click (or Control-click) the menu bar icon for a menu with Quit.
+- While the keyboard is locked, a banner in the middle of the screen says so and shows the shortcut that unlocks it.
+
 ## 0.1 — 2026-11-12
 
 First release.

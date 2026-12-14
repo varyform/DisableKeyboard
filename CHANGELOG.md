@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.3 — 2026-12-14
+
 - Locking also blocks the touchscreen on MacBook Pros that have one. It comes back on unlock, or as soon as the app quits.
 
 ## 0.2.1 — 2026-12-08

@@ -1,5 +1,5 @@
 import Carbon.HIToolbox
-import IOKit
+import IOKit.hid
 import SwiftUI
 
 @main
@@ -73,6 +73,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         isKeyboardDisabled.toggle()
+        if isKeyboardDisabled { Touchscreen.lock() } else { Touchscreen.unlock() }
         updateIcon()
         updateBanner()
     }
@@ -228,5 +229,35 @@ struct LockBanner: View {
         .glassEffect(.regular, in: .rect(cornerRadius: 28))
         // Room for the glass's own shadow inside the borderless panel.
         .padding(24)
+    }
+}
+
+// The built-in touchscreen of PROLED MacBook Pros never reaches event taps, and the switch behind
+// Settings' Ignore Touch Gestures is reserved for Apple's own services. Opening the touchscreen's
+// HID device exclusively ("seizing" it) keeps its touches from the system instead, and the kernel
+// gives the device back when the app quits or crashes, so a lock can't outlive the app.
+@MainActor
+enum Touchscreen {
+    private static var manager: IOHIDManager?
+
+    static func lock() {
+        guard manager == nil else { return }
+        let manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
+        // A digitizer (usage page 0x0D) that is a touch screen (usage 0x04). Macs without one
+        // match nothing, which is fine.
+        IOHIDManagerSetDeviceMatching(
+            manager, [kIOHIDPrimaryUsagePageKey: 0x0D, kIOHIDPrimaryUsageKey: 0x04] as CFDictionary)
+        // Scheduled, the manager also seizes a touchscreen that reappears mid-lock (after sleep).
+        IOHIDManagerScheduleWithRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
+        IOHIDManagerOpen(manager, IOOptionBits(kIOHIDOptionsTypeSeizeDevice))
+        self.manager = manager
+    }
+
+    static func unlock() {
+        guard let manager else { return }
+        IOHIDManagerClose(manager, IOOptionBits(kIOHIDOptionsTypeNone))
+        IOHIDManagerUnscheduleFromRunLoop(
+            manager, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
+        self.manager = nil
     }
 }

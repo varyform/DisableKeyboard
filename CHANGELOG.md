@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Locking also blocks the touchscreen on MacBook Pros that have one. It comes back on unlock, or as soon as the app quits.
+
 ## 0.2.1 — 2026-12-08
 
 - On macOS 27.3 and later, where apps can no longer ask for the permission to block keys, clicking the icon without it explains how to allow DisableKeyboard in System Settings and opens the right pane.
